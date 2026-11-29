@@ -3,7 +3,7 @@
    2. Adds photos (Wikimedia Commons, credited) from photos.json.
    3. Adds a "Travellers & images" tab: historical travellers' accounts (travellers.json) and an image gallery. */
 (function () {
-  var PHOTOS = {}, TRAVEL = {}, tab = "details";
+  var PHOTOS = {}, TRAVEL = {}, SKETCH = {}, tab = "details";
 
   var css = [
     ".photo img{width:100%;height:100%;object-fit:cover;display:block}",
@@ -24,7 +24,9 @@
     ".gal .c{position:absolute;left:0;right:0;bottom:0;padding:10px 6px 3px;font-size:9.5px;line-height:1.25;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7))}",
     ".empty-note{font-size:13px;color:var(--muted);margin:0}",
     ".pin.has-travel::after{content:'';position:absolute;right:-1px;top:-1px;width:9px;height:9px;background:#F2C14E;border:1.5px solid #111;border-radius:50%}",
-    ".pin{position:relative}"
+    ".pin{position:relative}",
+    ".sk-pin span{display:block;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#5a3b1c;border:2px solid #F2C14E;color:#fff;font:700 13px/22px sans-serif;text-align:center}",
+    ".sk-pop img{width:270px;display:block;margin-bottom:6px}.sk-pop{font:400 12.5px/1.4 var(--body)}.sk-cr{color:#777;font-size:11px;margin-top:4px}"
   ].join("\n");
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -45,8 +47,9 @@
 
   /* ---------- photos + travellers ---------- */
   function load(url) { return fetch(url, { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); }
-  Promise.all([load("photos.json"), load("travellers.json"), load("positions.json")]).then(function (res) {
-    PHOTOS = res[0] || {}; TRAVEL = res[1] || {};
+  Promise.all([load("photos.json"), load("travellers.json"), load("positions.json"), load("sketches.json")]).then(function (res) {
+    PHOTOS = res[0] || {}; TRAVEL = res[1] || {}; SKETCH = res[3] || {};
+    Object.keys(TRAVEL).forEach(function (k) { TRAVEL[k].sort(function (a, b) { return (parseInt(a.year, 10) || 1650) - (parseInt(b.year, 10) || 1650); }); });
     var POS = res[2] || {}, moved = 0;
     WORKS.forEach(function (w) {
       var p = POS[w.id]; if (!p) return;
@@ -59,9 +62,27 @@
       if (p.note) w.notes = p.note + (w.notes ? " | " + w.notes : "");
     });
     if (moved) apply();
-    markTravel();
+    markTravel(); buildLayers();
     if (state.sel != null) renderCard(WORKS.find(function (x) { return x.id === state.sel; }));
   });
+
+  function buildLayers() {
+    var tl = L.layerGroup(), sl = L.layerGroup();
+    WORKS.forEach(function (w) {
+      var a = TRAVEL[w.id]; if (!a || !a.length) return;
+      var who = a.map(function (x) { return x.traveller.split(",")[0] + " (" + x.year + ")"; }).filter(function (v, i, arr) { return arr.indexOf(v) === i; });
+      L.circleMarker([w.lat, w.lon], { radius: 17, color: "#F2C14E", weight: 2.5, fillColor: "#F2C14E", fillOpacity: .18 })
+        .bindTooltip("<b>" + esc2(w.name) + "</b><br>" + a.length + " traveller" + (a.length > 1 ? "s'" : "'s") + " account" + (a.length > 1 ? "s" : "") + ": " + esc2(who.join(", ")), { direction: "top", offset: [0, -14] })
+        .on("click", function () { tab = "travel"; select(w.id, false); }).addTo(tl);
+    });
+    (SKETCH.views || []).forEach(function (v) {
+      L.marker([v.lat, v.lon], { icon: L.divIcon({ className: "sk-pin", html: "<span>✎</span>", iconSize: [26, 26], iconAnchor: [13, 34] }) })
+        .bindPopup('<div class="sk-pop"><a href="' + esc2(v.page) + '" target="_blank" rel="noopener"><img src="' + esc2(v.thumb) + '" alt=""></a><b>' + esc2(v.town) + "</b><br>" + esc2(v.title) + '<div class="sk-cr">' + esc2(v.artist) + " · " + esc2(v.license) + "</div></div>", { maxWidth: 300 }).addTo(sl);
+    });
+    var old = document.querySelector(".leaflet-control-layers"); if (old) old.remove();
+    tl.addTo(map);
+    L.control.layers({ "Satellite": satellite, "Topographic": street }, { "Place names": places, "Travellers' accounts": tl, "Leiden Sketchbook views (1577–85)": sl }, { position: "topleft" }).addTo(map);
+  }
 
   function markTravel() {
     WORKS.forEach(function (w) {
@@ -118,16 +139,17 @@
     out += "</div>";
     var p = PHOTOS[w.id], imgs = [];
     if (p) { if (p.photo && !p.site) imgs.push(p.photo); imgs = imgs.concat(p.gallery || []); }
+    imgs = ((SKETCH.byId || {})[w.id] || []).concat(imgs);
     out += '<div class="sec"><h3>Images</h3>';
     if (imgs.length) {
       imgs.sort(function (a, b) { return (b.historic ? 1 : 0) - (a.historic ? 1 : 0); });
-      out += '<div class="gal">' + imgs.slice(0, 8).map(function (g) {
+      out += '<div class="gal">' + imgs.slice(0, 10).map(function (g) {
         return '<a href="' + esc2(g.page) + '" target="_blank" rel="noopener" title="' + esc2(g.title) + '"><img src="' + esc2(g.thumb) + '" alt="" loading="lazy">' + (g.historic ? '<span class="h">Historic</span>' : "") + '<span class="c">' + credit(g) + "</span></a>";
       }).join("") + "</div>";
     } else out += '<p class="empty-note">No freely licensed images found yet.</p>';
     out += "</div>";
     out += '<div class="actions"><a class="btn" href="https://www.google.com/maps/search/?api=1&query=' + w.lat + "," + w.lon + '" target="_blank" rel="noopener">Visitor photos &amp; reviews on Google Maps ↗</a></div>';
-    out += '<p class="empty-note" style="font-size:11.5px">Images from Wikimedia Commons; click an image for its author and licence.</p>';
+    out += '<p class="empty-note" style="font-size:11.5px">Historic views: Leiden Sketchbook (1577–85), Leiden University Libraries. Photos: Wikimedia Commons. Click an image for its source and licence. Travellers’ accounts as quoted in L. Orlandi’s research; Turkish passages are from his 2024 book.</p>';
     return out;
   }
 })();
