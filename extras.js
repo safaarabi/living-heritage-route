@@ -25,6 +25,7 @@
     ".empty-note{font-size:13px;color:var(--muted);margin:0}",
     ".pin.has-travel::after{content:'';position:absolute;right:-1px;top:-1px;width:9px;height:9px;background:#F2C14E;border:1.5px solid #111;border-radius:50%}",
     ".pin{position:relative}",
+    ".flag{display:none!important}",
     ".sk-pin span{display:block;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#5a3b1c;border:2px solid #F2C14E;color:#fff;font:700 13px/22px sans-serif;text-align:center}",
     ".sk-pop img{width:270px;display:block;margin-bottom:6px}.sk-pop{font:400 12.5px/1.4 var(--body)}.sk-cr{color:#777;font-size:11px;margin-top:4px}"
   ].join("\n");
@@ -59,7 +60,7 @@
         moved++;
       }
       if (p.conf) w.conf = p.conf;
-      if (p.note) w.notes = p.note + (w.notes ? " | " + w.notes : "");
+      if (p.note) w.notes = p.note;
     });
     if (moved) apply();
     markTravel(); buildLayers();
@@ -100,6 +101,7 @@
     if (p && p.photo && photo) {
       var ph = photo.querySelector(".ph"); if (ph) ph.remove();
       var img = document.createElement("img"); img.src = p.photo.thumb; img.alt = w.name; img.loading = "lazy";
+      if (p.photo.crop) { var c = p.photo.crop; img.style.cssText = "position:absolute;max-width:none;height:auto;object-fit:fill;width:" + (100 / c.w) + "%;left:" + (-100 * c.x / c.w) + "%;top:" + (-100 * c.y / c.h) + "%"; }
       photo.insertBefore(img, photo.firstChild);
       var cr = document.createElement("div"); cr.className = "credit";
       cr.innerHTML = '<a href="' + esc2(p.photo.page) + '" target="_blank" rel="noopener">Photo: ' + credit(p.photo) + "</a>";
