@@ -122,8 +122,8 @@
     tabs.after(pane);
     function show(which) {
       tab = which;
-      details.forEach(function (el) { el.hidden = which !== "details"; });
-      pane.hidden = which !== "travel";
+      details.forEach(function (el) { el.style.display = which === "details" ? "" : "none"; });
+      pane.style.display = which === "travel" ? "grid" : "none";
       [].forEach.call(tabs.children, function (b) { b.setAttribute("aria-selected", b.dataset.t === which); });
     }
     tabs.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) show(b.dataset.t); });
